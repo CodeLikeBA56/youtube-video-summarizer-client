@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube Video Summary Auth UI",
+  "version": "1.0.0",
+  "description": "Chrome Extension with a right sidebar UI for user sign up and authentication.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/content.tsx"
+      ]
+    }
+  ],
+  "action": {
+    "default_title": "YouTube Video Summary"
+  }
+}

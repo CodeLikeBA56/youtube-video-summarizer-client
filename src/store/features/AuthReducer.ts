@@ -2,6 +2,7 @@ import type { User } from "../../types/user";
 import type { RootState, AppDispatch } from "../store";
 import { createReducer, createAction, createAsyncThunk } from "@reduxjs/toolkit";
 import { checkSession as checkSessionApi, refreshAccessToken as refreshAccessTokenApi, logout as logoutApi } from "../../services/auth.service";
+import { getStorageItem, removeStorageItem } from "../../lib/storage";
 
 type AuthState = {
   user: User | null;
@@ -13,16 +14,13 @@ type AuthState = {
 }
 
 const getInitialContext = (): AuthState => {
-  const accessToken = localStorage.getItem('accessToken');
-  const refreshToken = localStorage.getItem('refreshToken');
- 
   return {
     user: null,
     error: null,
     isLoading: false,
     isAuthenticated: false,
-    accessToken: accessToken || null,
-    refreshToken: refreshToken || null,
+    accessToken: null,
+    refreshToken: null,
   };
 };
 
@@ -58,11 +56,11 @@ export const checkSessionThunk = createAsyncThunk<
           try {
             const refreshResponse = await refreshAccessTokenApi(refreshToken);
             localStorage.setItem('accessToken', refreshResponse.accessToken);
-            
+
             if (!localStorage.getItem('refreshToken')) {
               localStorage.setItem('refreshToken', refreshResponse.refreshToken);
             }
-            
+
             return {
               user: { ...refreshResponse.user },
               accessToken: refreshResponse.accessToken,
@@ -88,7 +86,9 @@ export const logoutThunk = createAsyncThunk<
   'auth/logout',
   async (_, { getState }) => {
     const { auth } = getState();
-    const refreshToken = auth.user?.refreshToken || localStorage.getItem('refreshToken');
+    // Prefer the refreshToken from Redux state; fall back to storage as a safety net
+    const storedRefreshToken = await getStorageItem('refreshToken');
+    const refreshToken = auth.refreshToken || auth.user?.refreshToken || storedRefreshToken;
 
     if (refreshToken) {
       try {
@@ -98,9 +98,9 @@ export const logoutThunk = createAsyncThunk<
       }
     }
 
-    // Always clear local storage and tokens
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
+    // Clear the persisted tokens from storage — redux-persist will clear Redux state automatically
+    await removeStorageItem('accessToken');
+    await removeStorageItem('refreshToken');
   }
 );
 
@@ -117,19 +117,10 @@ const authReducer = createReducer(initialState, (builder) => {
       state.error = null;
     })
     .addCase(checkSessionThunk.fulfilled, (state, action) => {
-      const { user, accessToken, refreshToken } = action.payload;
-      
-      if (accessToken) {
-        localStorage.setItem('accessToken', accessToken);
-        state.accessToken = accessToken;
-      }
+      const { user, accessToken } = action.payload;
 
-      // Prioritize refreshToken from user object (from backend), then from payload
-      const refreshTokenValue = user?.refreshToken || refreshToken;
-      
-      // Always store refreshToken in localStorage if available (so it's accessible even if accessToken expires)
-      if (refreshTokenValue) {
-        localStorage.setItem('refreshToken', refreshTokenValue);
+      if (accessToken) {
+        state.accessToken = accessToken;
       }
 
       state.user = user;
@@ -138,10 +129,6 @@ const authReducer = createReducer(initialState, (builder) => {
       state.error = null;
     })
     .addCase(checkSessionThunk.rejected, (state, action) => {
-      // Clear tokens on session check failure
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      
       state.user = null;
       state.accessToken = null;
       state.isAuthenticated = false;
@@ -151,12 +138,6 @@ const authReducer = createReducer(initialState, (builder) => {
     // SET_AUTHENTICATED - matches AuthMachine SET_AUTHENTICATED event
     .addCase(setAuthenticated, (state, action) => {
       const { user, accessToken, refreshToken } = action.payload;
-      
-      localStorage.setItem('accessToken', accessToken);
-      
-      if (refreshToken) {
-        localStorage.setItem('refreshToken', refreshToken);
-      }
 
       state.user = { ...user, refreshToken };
       state.accessToken = accessToken;

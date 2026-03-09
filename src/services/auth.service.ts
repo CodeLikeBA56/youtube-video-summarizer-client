@@ -13,13 +13,13 @@ interface LoginRequest {
   password: string;
 }
 
-interface RegisterRequest {
-  username: string;
+export interface RegisterUserRequest {
+  name: string;
   email: string;
   password: string;
 }
 
-interface AuthResponse {
+export interface AuthResponse {
   user: User;
   message: string;
   accessToken: string;
@@ -44,10 +44,11 @@ export const checkSession = async (accessToken: string): Promise<CheckSessionRes
   }
 };
 
-export const login = async (credentials: LoginRequest): Promise<AuthResponse> => {
-  try { 
+export const SignInWithEmailAndPassword = async (credentials: LoginRequest): Promise<AuthResponse> => {
+  try {
     const response = await axios.post<AuthResponse>('/api/auth/login', credentials);
-    if (response.status !== 200) {
+    console.log(response)
+    if (response.status !== 201) {
       throw new Error(response.data.message);
     }
 
@@ -60,9 +61,9 @@ export const login = async (credentials: LoginRequest): Promise<AuthResponse> =>
   }
 };
 
-export const register = async (userData: RegisterRequest): Promise<AuthResponse> => {
+export const SignUpWithEmailAndPassword = async (userData: RegisterUserRequest): Promise<AuthResponse> => {
   try {
-    const response = await axios.post<AuthResponse>('/api/auth/register', userData);
+    const response = await axios.post<AuthResponse>('/api/auth/SignUpWithEmailAndPassword', userData);
     if (response.status !== 201) {
       throw new Error(response.data.message);
     }

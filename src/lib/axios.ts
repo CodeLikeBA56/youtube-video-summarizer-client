@@ -1,3 +1,4 @@
+import { getStorageItem, setStorageItem, removeStorageItem } from './storage';
 import axiosLib, { type AxiosInstance, type InternalAxiosRequestConfig, type AxiosError } from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
@@ -12,23 +13,23 @@ let isRefreshing = false;
 let refreshPromise: Promise<string> | null = null;
 
 // Request interceptor: Attach access token to requests
-axios.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-    const accessToken = localStorage.getItem('accessToken');
-    
-    // Don't attach token to refresh endpoint or auth endpoints (login/register/logout)
-    if (config.url?.includes('/refresh-access-token') || 
-      config.url?.includes('/login') || 
-      config.url?.includes('/register') ||
-      config.url?.includes('/logout')) {
-      return config;
-    }
+axios.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
+  const accessToken = await getStorageItem('accessToken');
 
-    if (accessToken && config.headers) {
-      config.headers.Authorization = `Bearer ${accessToken}`;
-    }
-    
+  // Don't attach token to refresh endpoint or auth endpoints (login/register/logout)
+  if (config.url?.includes('/refresh-access-token') ||
+    config.url?.includes('/login') ||
+    config.url?.includes('/register') ||
+    config.url?.includes('/logout')) {
     return config;
-  },
+  }
+
+  if (accessToken && config.headers) {
+    config.headers.Authorization = `Bearer ${accessToken}`;
+  }
+
+  return config;
+},
   (error) => Promise.reject(error)
 );
 
@@ -50,12 +51,12 @@ axios.interceptors.response.use(
       }
 
       originalRequest._retry = true;
-      const refreshToken = localStorage.getItem('refreshToken');
+      const refreshToken = await getStorageItem('refreshToken');
 
       if (!refreshToken) {
         // No refresh token, clear everything and reject
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
+        await removeStorageItem('accessToken');
+        await removeStorageItem('refreshToken');
         return Promise.reject(error);
       }
 
@@ -77,16 +78,16 @@ axios.interceptors.response.use(
       refreshPromise = axiosLib.post<{ accessToken: string }>(
         `${API_BASE_URL}/api/auth/refresh-access-token`,
         { refreshToken },
-      ).then((response) => {
+      ).then(async (response) => {
         const { accessToken } = response.data;
-        localStorage.setItem('accessToken', accessToken);
+        await setStorageItem('accessToken', accessToken);
         isRefreshing = false;
         refreshPromise = null;
         return accessToken;
-      }).catch((refreshError) => {
+      }).catch(async (refreshError) => {
         // Refresh failed, clear tokens
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
+        await removeStorageItem('accessToken');
+        await removeStorageItem('refreshToken');
         isRefreshing = false;
         refreshPromise = null;
         return Promise.reject(refreshError);
